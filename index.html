@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b0b0c" />
+  <title>G7 look</title>
+  <style>
+    :root {
+      --bg: #0b0b0c;
+      --panel: rgba(12, 12, 14, 0.72);
+      --line: rgba(255, 255, 255, 0.12);
+      --text: #f4f1ea;
+      --muted: rgba(244, 241, 234, 0.62);
+      --accent: #f0c14b;
+      --flash: #ffe58a;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      overflow: hidden;
+    }
+
+    button { font: inherit; color: inherit; border: 0; background: none; }
+
+    .app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    }
+
+    .topbar, .bottombar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      z-index: 2;
+    }
+
+    .brand {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .chip, .icon-btn, .flash-btn {
+      min-height: 42px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(16px);
+    }
+
+    .chip, .flash-btn { padding: 0 14px; font-size: 13px; }
+    .chip.active, .flash-btn.on {
+      background: var(--accent);
+      color: #1a1408;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .icon-btn {
+      width: 42px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+
+    .stage {
+      flex: 1;
+      position: relative;
+      margin: 0 10px;
+      border-radius: 22px;
+      overflow: hidden;
+      background: #000;
+    }
+
+    video { display: none; }
+    canvas, .shot { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .shot { display: none; }
+    .app.review .shot { display: block; }
+    .app.review canvas { display: none; }
+
+    .hint {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.35;
+      text-align: center;
+    }
+
+    .bottombar { justify-content: center; padding-bottom: 18px; }
+
+    .shutter {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: radial-gradient(circle at 50% 50%, #fff 0 58%, transparent 60%);
+    }
+
+    .side-btn {
+      width: 84px;
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .gate, .error {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px;
+      text-align: center;
+      background: linear-gradient(180deg, #161618, #0b0b0c);
+    }
+
+    .gate h1, .error h1 { margin: 0 0 10px; font-size: 28px; letter-spacing: -0.03em; }
+    .gate p, .error p { margin: 0 0 22px; color: var(--muted); line-height: 1.45; }
+
+    .primary {
+      min-width: 180px;
+      min-height: 48px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #1a1408;
+      font-weight: 700;
+    }
+
+    .screen-flash {
+      position: fixed;
+      inset: 0;
+      background: #fff4c2;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+      transition: opacity 80ms linear;
+    }
+    .screen-flash.on { opacity: 1; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="screen-flash" id="screenFlash"></div>
+  <div class="app" id="app">
+    <div class="topbar">
+      <button class="flash-btn on" id="flashBtn">Вспышка вкл</button>
+      <div class="brand">compact look</div>
+      <button class="icon-btn" id="flipBtn" aria-label="Сменить камеру">↻</button>
+    </div>
+
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <canvas id="view"></canvas>
+      <img class="shot" id="shot" alt="Снимок" />
+      <div class="hint" id="hint">Вспышка включена. Лицо должно быть ярче фона.</div>
+      <div class="gate" id="gate">
+        <div>
+          <h1>Камера как компакт</h1>
+          <p>Ночной лук как на скрине: вспышка, тёплое лицо, тёмный фон. Снимай вблизи.</p>
+          <button class="primary" id="startBtn">Открыть камеру</button>
+        </div>
+      </div>
+      <div class="error hidden" id="errorBox">
+        <div>
+          <h1>Нет доступа к камере</h1>
+          <p id="errorText">Разреши камеру в Safari и обнови страницу.</p>
+          <button class="primary" id="retryBtn">Попробовать ещё раз</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottombar hidden" id="liveBar">
+      <button class="side-btn chip" id="lookBtn">G7 look</button>
+      <button class="shutter" id="shutterBtn" aria-label="Снять"></button>
+      <button class="side-btn" id="plainBtn">Обычный</button>
+    </div>
+
+    <div class="bottombar hidden" id="reviewBar">
+      <button class="side-btn" id="retakeBtn">Ещё раз</button>
+      <button class="primary" id="saveBtn">Сохранить</button>
+      <button class="side-btn" id="compareBtn">Сравнить</button>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById("video");
+    const view = document.getElementById("view");
+    const shot = document.getElementById("shot");
+    const app = document.getElementById("app");
+    const gate = document.getElementById("gate");
+    const errorBox = document.getElementById("errorBox");
+    const errorText = document.getElementById("errorText");
+    const lookBtn = document.getElementById("lookBtn");
+    const plainBtn = document.getElementById("plainBtn");
+    const flashBtn = document.getElementById("flashBtn");
+    const liveBar = document.getElementById("liveBar");
+    const reviewBar = document.getElementById("reviewBar");
+    const hint = document.getElementById("hint");
+    const screenFlash = document.getElementById("screenFlash");
+
+    const gl = view.getContext("webgl", { preserveDrawingBuffer: true, alpha: false });
+    let stream = null;
+    let facing = "environment";
+    let lookOn = true;
+    let flashOn = true;
+    let raf = 0;
+    let lastBlob = null;
+    let originalUrl = null;
+    let processedUrl = null;
+    let showingOriginal = false;
+    let program, tex, loc;
+
+    const VERT = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const FRAG = `
+      precision mediump float;
+      uniform sampler2D uTex;
+      uniform vec2 uRes;
+      uniform float uLook;
+      uniform float uFlash;
+      uniform float uMirror;
+      uniform float uTime;
+      varying vec2 vUv;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      vec3 sample(vec2 uv) {
+        if (uMirror > 0.5) uv.x = 1.0 - uv.x;
+        return texture2D(uTex, uv).rgb;
+      }
+
+      void main() {
+        vec2 uv = vUv;
+        vec2 px = 1.0 / uRes;
+        vec3 c = sample(uv);
+
+        if (uLook > 0.5) {
+          vec3 src = c;
+          float luma = dot(src, vec3(0.299, 0.587, 0.114));
+          float dist = length(uv - 0.5);
+
+          vec3 soft = (
+            sample(uv) * 4.0 +
+            sample(uv + vec2(px.x, 0.0)) +
+            sample(uv - vec2(px.x, 0.0)) +
+            sample(uv + vec2(0.0, px.y)) +
+            sample(uv - vec2(0.0, px.y))
+          ) / 8.0;
+          c = mix(c, soft, 0.08);
+
+          float skin = smoothstep(0.18, 0.42, c.r) * smoothstep(0.02, 0.16, c.r - c.b) * (1.0 - smoothstep(0.78, 0.98, luma));
+          c = mix(c, vec3(c.r * 1.04 + 0.015, c.g * 1.01, c.b * 0.93), skin);
+
+          c.r *= 1.015;
+          c.b *= 0.98;
+          c = (c - 0.5) * 1.08 + 0.495;
+
+          if (uFlash > 0.5) {
+            float falloff = smoothstep(0.92, 0.18, dist);
+            float practical = smoothstep(0.72, 0.95, luma);
+            vec3 ambient = c * mix(0.36, 0.55, practical);
+            vec3 flashLit = c * (1.02 + falloff * 0.32) + vec3(0.07, 0.055, 0.035) * falloff;
+            flashLit = mix(flashLit, vec3(flashLit.r * 1.03, flashLit.g * 1.005, flashLit.b * 0.95), skin);
+            c = mix(ambient, flashLit, clamp(falloff * 0.90 + practical * 0.35, 0.0, 1.0));
+            vec3 bloom = max(c - 0.82, 0.0);
+            c += bloom * 0.16;
+            c = (c - 0.5) * 1.06 + 0.48;
+          } else {
+            float g = hash(uv * uRes + vec2(uTime, uTime * 1.7)) - 0.5;
+            c += g * 0.008;
+          }
+        }
+
+        gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+      }
+    `;
+
+    function compile(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(s));
+      }
+      return s;
+    }
+
+    function initGl() {
+      program = gl.createProgram();
+      gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
+      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
+      gl.linkProgram(program);
+      gl.useProgram(program);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(program, "aPos");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+
+      loc = {
+        res: gl.getUniformLocation(program, "uRes"),
+        look: gl.getUniformLocation(program, "uLook"),
+        flash: gl.getUniformLocation(program, "uFlash"),
+        mirror: gl.getUniformLocation(program, "uMirror"),
+        time: gl.getUniformLocation(program, "uTime"),
+      };
+    }
+
+    function fitCanvas(w, h) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = view.getBoundingClientRect();
+      const cw = Math.max(1, Math.round(rect.width * dpr));
+      const ch = Math.max(1, Math.round(rect.height * dpr));
+      if (view.width !== cw || view.height !== ch) {
+        view.width = cw;
+        view.height = ch;
+      }
+      gl.viewport(0, 0, view.width, view.height);
+      gl.uniform2f(loc.res, w || view.width, h || view.height);
+    }
+
+    function drawSource(source, width, height, mirror) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.uniform1f(loc.look, lookOn ? 1 : 0);
+      gl.uniform1f(loc.flash, lookOn && flashOn ? 1 : 0);
+      gl.uniform1f(loc.mirror, mirror ? 1 : 0);
+      gl.uniform1f(loc.time, performance.now() / 1000);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    function loop() {
+      if (video.readyState >= 2) {
+        fitCanvas(video.videoWidth, video.videoHeight);
+        drawSource(video, video.videoWidth, video.videoHeight, facing === "user");
+      }
+      raf = requestAnimationFrame(loop);
+    }
+
+    function setLook(on) {
+      lookOn = on;
+      lookBtn.classList.toggle("active", on);
+      plainBtn.classList.toggle("chip", !on);
+      plainBtn.classList.toggle("active", !on);
+    }
+
+    function updateFlashUi() {
+      flashBtn.classList.toggle("on", flashOn);
+      flashBtn.textContent = flashOn ? "Вспышка вкл" : "Вспышка выкл";
+    }
+
+    async function applyTorch(on) {
+      const track = stream && stream.getVideoTracks()[0];
+      if (!track || facing !== "environment") return false;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: on }] });
+        return true;
+      } catch (_) {
+        try {
+          await track.applyConstraints({ torch: on });
+          return true;
+        } catch (__) {
+          return false;
+        }
+      }
+    }
+
+    async function setFlash(on) {
+      flashOn = on;
+      updateFlashUi();
+      if (!stream) return;
+      const torchOk = await applyTorch(on);
+      if (!on) {
+        hint.textContent = "Вспышка выключена.";
+        return;
+      }
+      if (facing === "user") {
+        hint.textContent = "Селфи: экранная вспышка. Лучше задняя камера и съёмка вблизи.";
+      } else if (torchOk) {
+        hint.textContent = "Фонарик включён. Лицо ярче фона, как на скрине.";
+      } else {
+        hint.textContent = "Вспышка включена. Лицо должно быть ярче фона.";
+      }
+    }
+
+    async function startCamera() {
+      errorBox.classList.add("hidden");
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: facing },
+          width: { ideal: 1920 },
+          height: { ideal: 1920 },
+        },
+      });
+      video.srcObject = stream;
+      await video.play();
+      gate.classList.add("hidden");
+      liveBar.classList.remove("hidden");
+      cancelAnimationFrame(raf);
+      loop();
+      await setFlash(flashOn);
+    }
+
+    function canvasToBlob(canvas) {
+      return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    }
+
+    function renderStill(source, width, height, mirror, applyLook, applyFlash) {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("webgl", { preserveDrawingBuffer: true, alpha: false });
+      const vs = ctx.createShader(ctx.VERTEX_SHADER);
+      ctx.shaderSource(vs, VERT);
+      ctx.compileShader(vs);
+      const fs = ctx.createShader(ctx.FRAGMENT_SHADER);
+      ctx.shaderSource(fs, FRAG);
+      ctx.compileShader(fs);
+      const prog = ctx.createProgram();
+      ctx.attachShader(prog, vs);
+      ctx.attachShader(prog, fs);
+      ctx.linkProgram(prog);
+      ctx.useProgram(prog);
+      const buf = ctx.createBuffer();
+      ctx.bindBuffer(ctx.ARRAY_BUFFER, buf);
+      ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), ctx.STATIC_DRAW);
+      const aPos = ctx.getAttribLocation(prog, "aPos");
+      ctx.enableVertexAttribArray(aPos);
+      ctx.vertexAttribPointer(aPos, 2, ctx.FLOAT, false, 0, 0);
+      const texture = ctx.createTexture();
+      ctx.bindTexture(ctx.TEXTURE_2D, texture);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_S, ctx.CLAMP_TO_EDGE);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_T, ctx.CLAMP_TO_EDGE);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MIN_FILTER, ctx.LINEAR);
+      ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MAG_FILTER, ctx.LINEAR);
+      ctx.pixelStorei(ctx.UNPACK_FLIP_Y_WEBGL, true);
+      ctx.viewport(0, 0, width, height);
+      ctx.uniform2f(ctx.getUniformLocation(prog, "uRes"), width, height);
+      ctx.uniform1f(ctx.getUniformLocation(prog, "uLook"), applyLook ? 1 : 0);
+      ctx.uniform1f(ctx.getUniformLocation(prog, "uFlash"), applyFlash ? 1 : 0);
+      ctx.uniform1f(ctx.getUniformLocation(prog, "uMirror"), mirror ? 1 : 0);
+      ctx.uniform1f(ctx.getUniformLocation(prog, "uTime"), 1.0);
+      ctx.texImage2D(ctx.TEXTURE_2D, 0, ctx.RGBA, ctx.RGBA, ctx.UNSIGNED_BYTE, source);
+      ctx.drawArrays(ctx.TRIANGLE_STRIP, 0, 4);
+      return canvas;
+    }
+
+    async function processImage(source, width, height, mirror) {
+      const maxSide = 1920;
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      const w = Math.max(1, Math.round(width * scale));
+      const h = Math.max(1, Math.round(height * scale));
+      const grab = document.createElement("canvas");
+      grab.width = w;
+      grab.height = h;
+      grab.getContext("2d").drawImage(source, 0, 0, w, h);
+      const processed = await canvasToBlob(renderStill(grab, w, h, mirror, true, flashOn));
+      const original = await canvasToBlob(renderStill(grab, w, h, mirror, false, false));
+      return { processed, original };
+    }
+
+    function wait(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function takeShot() {
+      if (!stream) return;
+      cancelAnimationFrame(raf);
+      hint.textContent = "Снимаю…";
+
+      if (flashOn) {
+        await applyTorch(true);
+        if (facing === "user") {
+          screenFlash.classList.add("on");
+          await wait(180);
+        } else {
+          await wait(120);
+        }
+      }
+
+      let source = video;
+      let width = video.videoWidth;
+      let height = video.videoHeight;
+      let objectUrl = null;
+
+      // When flash is on, grab the live frame so the torch light stays in the photo.
+      if (!flashOn) {
+        try {
+          const track = stream.getVideoTracks()[0];
+          if (window.ImageCapture) {
+            const photo = await new ImageCapture(track).takePhoto();
+            objectUrl = URL.createObjectURL(photo);
+            source = await loadImage(objectUrl);
+            width = source.naturalWidth;
+            height = source.naturalHeight;
+          }
+        } catch (_) {
+          source = video;
+          width = video.videoWidth;
+          height = video.videoHeight;
+        }
+      }
+
+      const { processed, original } = await processImage(source, width, height, facing === "user");
+      screenFlash.classList.remove("on");
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (processedUrl) URL.revokeObjectURL(processedUrl);
+      if (originalUrl) URL.revokeObjectURL(originalUrl);
+      lastBlob = processed;
+      processedUrl = URL.createObjectURL(processed);
+      originalUrl = URL.createObjectURL(original);
+      showingOriginal = false;
+      shot.src = processedUrl;
+      app.classList.add("review");
+      liveBar.classList.add("hidden");
+      reviewBar.classList.remove("hidden");
+      hint.classList.add("hidden");
+      loop();
+    }
+
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    async function saveShot() {
+      if (!lastBlob) return;
+      const file = new File([lastBlob], "g7-look.jpg", { type: "image/jpeg" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "G7 look" });
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = processedUrl;
+      a.download = "g7-look.jpg";
+      a.click();
+    }
+
+    function backToLive() {
+      app.classList.remove("review");
+      liveBar.classList.remove("hidden");
+      reviewBar.classList.add("hidden");
+      hint.classList.remove("hidden");
+      setFlash(flashOn);
+    }
+
+    function showError(err) {
+      gate.classList.add("hidden");
+      liveBar.classList.add("hidden");
+      errorBox.classList.remove("hidden");
+      const denied = err && (err.name === "NotAllowedError" || /permission/i.test(err.message || ""));
+      errorText.textContent = denied
+        ? "Разреши камеру в Safari и нажми ещё раз."
+        : (err && err.message) || "Разреши камеру в Safari и обнови страницу.";
+    }
+
+    document.getElementById("startBtn").onclick = () => startCamera().catch(showError);
+    document.getElementById("retryBtn").onclick = () => startCamera().catch(showError);
+    document.getElementById("flipBtn").onclick = async () => {
+      facing = facing === "environment" ? "user" : "environment";
+      try { await startCamera(); } catch (err) { showError(err); }
+    };
+    flashBtn.onclick = () => setFlash(!flashOn);
+    lookBtn.onclick = () => setLook(true);
+    plainBtn.onclick = () => setLook(false);
+    document.getElementById("shutterBtn").onclick = () => takeShot().catch(() => {
+      screenFlash.classList.remove("on");
+      hint.textContent = "Не получилось сделать снимок.";
+      loop();
+    });
+    document.getElementById("retakeBtn").onclick = backToLive;
+    document.getElementById("saveBtn").onclick = () => saveShot().catch(() => {});
+    document.getElementById("compareBtn").onclick = () => {
+      showingOriginal = !showingOriginal;
+      shot.src = showingOriginal ? originalUrl : processedUrl;
+      document.getElementById("compareBtn").textContent = showingOriginal ? "G7 look" : "Сравнить";
+    };
+
+    if (!gl) {
+      showError(new Error("Этот браузер не тянет обработку фото."));
+    } else {
+      initGl();
+      setLook(true);
+      updateFlashUi();
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showError(new Error("Камера в этом браузере недоступна. Открой ссылку в Safari."));
+    }
+  </script>
+</body>
+</html>
